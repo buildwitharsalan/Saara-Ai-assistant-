@@ -1,6 +1,6 @@
-// Local fallback config. GitHub Actions overwrites this file during deployment.
-// Supabase URL and anon/publishable key are public client configuration, not secrets.
+// Public browser configuration only. Never put Gemini or service-role keys here.
 window.SAARA_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: "https://YOUR_PROJECT_REF.supabase.co",
+  supabaseAnonKey: "YOUR_SUPABASE_ANON_PUBLIC_KEY",
+  ownerEmail: "YOUR_OWNER_EMAIL"
 };
