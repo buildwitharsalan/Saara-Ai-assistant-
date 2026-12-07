@@ -7,6 +7,7 @@ This version includes:
 - User-owned saved memories
 - Personal task list
 - Browser speech-to-text and text-to-speech (female voice is best-effort; depends on device voices)
+- Foreground “Hey SAARA” wake phrase mode in supported browsers (screen/app must remain active; not an always-on background service)
 - Installable PWA shell for Android/desktop
 - Row Level Security for all user data
 
@@ -37,7 +38,7 @@ The Gemini key stays in Supabase secrets. Never paste it into `config.js`, `src.
 
 Optional: restrict CORS after deployment by setting `SAARA_ALLOWED_ORIGIN` to your exact GitHub Pages origin, e.g. `https://YOUR_GITHUB_USERNAME.github.io`. If you use a project subpath, origin still does not include the path.
 
-## 3. Upload to your GitHub repository
+## 3. Deploy the SAARA chat backend\n1. In Supabase Dashboard, open Edge Functions and create a function named `saara-chat` (or deploy the included `supabase/functions/saara-chat/index.ts` using the Supabase CLI).\n2. Set function secrets: `SAARA_OWNER_EMAIL`, `GEMINI_API_KEY`, and optionally `GEMINI_MODEL=gemini-2.5-flash`. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are supplied by Supabase in the Edge Function environment.\n3. Deploy the function. The Gemini key must remain in Supabase secrets.\n\n## 4. Upload to your GitHub repository
 1. Download and extract this ZIP.
 2. Open your repository: `https://github.com/buildwitharsalan/Saara-Ai-assistant-`
 3. Upload the extracted files and folders to the repository root (not the enclosing ZIP folder). Keep the `.github` folder.
@@ -47,7 +48,7 @@ Optional: restrict CORS after deployment by setting `SAARA_ALLOWED_ORIGIN` to yo
 
 If you use another repository name, the GitHub Pages URL will reflect it.
 
-## 4. Test and install
+## 5. Test and install
 1. Open the deployed Pages URL.
 2. Sign in using the owner user created in Supabase.
 3. Test chat, save a memory, add a task, reload and verify persistence.
@@ -70,3 +71,4 @@ If you use another repository name, the GitHub Pages URL will reflect it.
 - Function error: verify the function is deployed and Gemini key/model/quota are valid.
 - Tables not found: rerun `supabase/schema.sql`.
 - Microphone unavailable: use HTTPS Chrome and grant microphone permission.
+\n## Wake phrase limitations\nThe “Hey SAARA” button uses browser speech recognition while the app is open in the foreground. Android browsers can suspend microphone access when the screen locks, the tab is backgrounded, battery saver is active, or the browser is closed. A true always-listening 24/7 wake word requires a dedicated Android app/service with microphone foreground-service permissions and battery settings; it is not provided by this PWA.\n
