@@ -17,7 +17,7 @@ function login(error='') {
     const button=$('#login-btn'), email=cleanEmail(new FormData(e.currentTarget).get('email'));
     if(email!==cleanEmail(C.ownerEmail)){ $('#auth-error').textContent='This private workspace is restricted to its owner email.'; return; }
     button.disabled=true; button.textContent='Sending secure link…'; $('#auth-error').textContent='';
-    const {error}=await db.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.href,shouldCreateUser:false}});
+    const {error}=await db.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.href,shouldCreateUser:true}});
     if(error){button.disabled=false;button.innerHTML='Send secure sign-in link <span>→</span>';$('#auth-error').textContent=error.message;return;}
     $('#auth-error').textContent='Secure sign-in link sent. Open the email on this device to enter SAARA.';
     button.disabled=false;button.innerHTML='Send link again <span>→</span>';
