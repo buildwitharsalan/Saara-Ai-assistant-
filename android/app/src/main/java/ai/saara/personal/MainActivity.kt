@@ -113,6 +113,7 @@ class MainActivity : Activity() {
 private class SaaraTtsBridge(private val activity: Activity, private val webView: WebView) {
     private var tts: TextToSpeech? = null
     @Volatile private var ready = false
+    @Volatile private var initFailed = false
     @Volatile private var pending: Triple<String, String, String>? = null
 
     init {
@@ -130,12 +131,15 @@ private class SaaraTtsBridge(private val activity: Activity, private val webView
                     pending = null
                     speakNow(it.first, it.second, it.third)
                 }
+            } else {
+                initFailed = true
             }
         }
     }
 
     @JavascriptInterface
     fun speak(text: String, utteranceId: String, language: String): Boolean {
+        if (initFailed) return false
         val safeId = utteranceId.replace(Regex("[^A-Za-z0-9_-]"), "")
         activity.runOnUiThread {
             if (!ready) pending = Triple(text, safeId, language)
