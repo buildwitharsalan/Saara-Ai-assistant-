@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.0";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("SAARA_ALLOWED_ORIGIN") ?? "*",
+  "Access-Control-Allow-Origin": Deno.env.get("SAARA_ALLOWED_ORIGIN") ?? "https://buildwitharsalan.github.io",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
       .limit(20);
     if (memoryError) console.error("SAARA memory lookup failed:", memoryError.message);
 
-    const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
+    const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
     const key = Deno.env.get("GEMINI_API_KEY");
     if (!key) return json({ error: "AI provider is not configured. Add GEMINI_API_KEY to Supabase secrets." }, 503);
 
@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
     const result = await response.json();
     if (!response.ok) {
       console.error("Gemini provider error:", result?.error?.message ?? response.status);
-      return json({ error: result?.error?.message ?? "AI provider request failed" }, 502);
+      return json({ error: response.status === 429 ? "Gemini free-tier limit reached. Please wait and try again." : "Gemini AI service error (" + response.status + "). Check the Gemini API key and model configuration." }, response.status === 429 ? 429 : 502);
     }
 
     const reply = result?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("").trim();
