@@ -18,15 +18,20 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.JavascriptInterface
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/"
     private lateinit var status: TextView
     private lateinit var web: WebView
     private val requestMic = 41
+    private lateinit var nativeSpeechBridge: NativeSpeechBridge
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +81,8 @@ class MainActivity : Activity() {
                 }
             }
             addJavascriptInterface(SaaraTtsBridge(this@MainActivity, this), "SAARA_NATIVE_TTS")
+            nativeSpeechBridge = NativeSpeechBridge(this@MainActivity, this)
+            addJavascriptInterface(nativeSpeechBridge, "SAARA_NATIVE_SPEECH")
             loadUrl(webUrl)
         }
         root.addView(bar)
@@ -95,6 +102,13 @@ class MainActivity : Activity() {
         } else {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
             status.text = "SAARA • Listening for Hey SAARA"
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == requestMic && ::nativeSpeechBridge.isInitialized) {
+            nativeSpeechBridge.onPermissionResult(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
         }
     }
 
@@ -174,6 +188,85 @@ private class SaaraTtsBridge(private val activity: Activity, private val webView
                 "window.__saaraNativeTtsDone && window.__saaraNativeTtsDone('$safeId', $failed);",
                 null
             )
+        }
+    }
+}
+
+
+private class NativeSpeechBridge(private val activity: Activity, private val webView: WebView) {
+    private var recognizer: SpeechRecognizer? = null
+    private var pendingLanguage = "hi-IN"
+
+    @JavascriptInterface
+    fun startListening(language: String) {
+        pendingLanguage = language.ifBlank { "hi-IN" }
+        activity.runOnUiThread {
+            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+            } else startNow()
+        }
+    }
+
+    @JavascriptInterface
+    fun stopListening() {
+        activity.runOnUiThread {
+            recognizer?.cancel()
+            recognizer?.destroy()
+            recognizer = null
+        }
+    }
+
+    fun onPermissionResult(granted: Boolean) {
+        if (granted) startNow() else sendResult("", "Microphone permission denied")
+    }
+
+    private fun startNow() {
+        if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
+            sendResult("", "Android speech recognition is unavailable on this device")
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(activity).also { speech ->
+            speech.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) {
+                    sendResult("", "Speech recognition error: " + error)
+                    speech.destroy()
+                    if (recognizer === speech) recognizer = null
+                }
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    sendResult(text, if (text.isBlank()) "No speech detected" else "")
+                    speech.destroy()
+                    if (recognizer === speech) recognizer = null
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingLanguage)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingLanguage)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            try { speech.startListening(intent) } catch (e: Exception) {
+                sendResult("", e.message ?: "Could not start microphone")
+                speech.destroy()
+                if (recognizer === speech) recognizer = null
+            }
+        }
+    }
+
+    private fun sendResult(text: String, error: String) {
+        val jsText = JSONObject.quote(text)
+        val jsError = JSONObject.quote(error)
+        activity.runOnUiThread {
+            webView.evaluateJavascript("window.__saaraNativeSpeechResult && window.__saaraNativeSpeechResult($jsText, $jsError);", null)
         }
     }
 }
