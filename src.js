@@ -158,6 +158,19 @@ function say(text,onDone){
 }
 function speechApi(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 function captureVoiceCommand(fromWake=false){
+ const nativeSpeech=window.SAARA_NATIVE_SPEECH;
+ if(nativeSpeech&&typeof nativeSpeech.startListening==='function'){
+  try{window.speechSynthesis?.cancel();}catch{}
+  updateWakeLabel(fromWake?'Listening to you…':'Speak now…');$('#voice-orb')?.classList.add('listening');if($('#voice-hint'))$('#voice-hint').textContent='I am listening…';
+  voiceCapture={stop:()=>nativeSpeech.stopListening()};
+  window.__saaraNativeSpeechResult=(spoken,error)=>{
+   voiceCapture=null;$('#voice-orb')?.classList.remove('listening');
+   if(spoken){const input=$('#prompt');if(input){input.value=spoken;voiceReplyMode=true;$('#composer')?.requestSubmit();}}
+   else {if($('#voice-hint'))$('#voice-hint').textContent=error||'Could not hear you';if(fromWake&&wakeActive)setTimeout(()=>startWakeRecognition(),700);}
+  };
+  nativeSpeech.startListening($('#speech-language')?.value||'hi-IN');
+  return;
+ }
  const SR=speechApi();if(!SR){alert('Voice input is not supported in this browser. Open SAARA in Chrome.');return;}
  try{window.speechSynthesis?.cancel();}catch{}
  const r=new SR();voiceCapture=r;r.lang=$('#speech-language')?.value||'hi-IN';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
