@@ -27,7 +27,7 @@ import java.util.Locale
 import org.json.JSONObject
 
 class MainActivity : Activity() {
-    private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/"
+    private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/?build=20261209c"
     private lateinit var status: TextView
     private lateinit var web: WebView
     private val requestMic = 41
@@ -70,6 +70,8 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+            clearCache(true)
             webViewClient = WebViewClient()
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
