@@ -62,7 +62,6 @@ Deno.serve(async (req: Request) => {
       .limit(20);
     if (memoryError) console.error("SAARA memory lookup failed:", memoryError.message);
 
-    const model = "gemini-3.5-flash-lite";
     const key = Deno.env.get("GEMINI_API_KEY");
     if (!key) return json({ error: "AI provider is not configured. Add GEMINI_API_KEY to Supabase secrets." }, 503);
 
@@ -76,23 +75,48 @@ Deno.serve(async (req: Request) => {
       "Owner's saved preferences and facts:\n- " + memoryText,
     ].join("\n\n");
 
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + key,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [...history, { role: "user", parts: [{ text: message }] }],
-          generationConfig: { temperature: 0.72, maxOutputTokens: 1200 },
-        }),
-      },
-    );
+    // Both models are listed with free-tier access in Google's current Gemini API pricing.
+    // Retry transient overloads and fall back to a second free-tier model.
+    const models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+    let result: any = null;
+    let lastStatus = 503;
+    let lastMessage = "Gemini service is temporarily unavailable.";
+    for (const model of models) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + key,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: system }] },
+              contents: [...history, { role: "user", parts: [{ text: message }] }],
+              generationConfig: { temperature: 0.72, maxOutputTokens: 1200 },
+            }),
+          },
+        );
+        const payload = await response.json().catch(() => ({}));
+        if (response.ok) {
+          result = payload;
+          break;
+        }
+        lastStatus = response.status;
+        lastMessage = payload?.error?.message ?? ("HTTP " + response.status);
+        console.error("Gemini model", model, "attempt", attempt + 1, "failed:", lastMessage);
+        if (response.status !== 429 && response.status !== 500 && response.status !== 502 && response.status !== 503 && response.status !== 504) break;
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+      if (result) break;
+    }
 
-    const result = await response.json();
-    if (!response.ok) {
-      console.error("Gemini provider error:", result?.error?.message ?? response.status);
-      return json({ error: response.status === 429 ? "Gemini free-tier limit reached. Please wait and try again." : "Gemini AI service error (" + response.status + "). Check the Gemini API key and model configuration." }, response.status === 429 ? 429 : 502);
+    if (!result) {
+      const status = lastStatus === 429 ? 429 : 503;
+      return json({
+        error: status === 429
+          ? "Free AI request limit reached for now. Try again later."
+          : "Both free AI models are temporarily unavailable. Please retry shortly.",
+        providerDetail: lastMessage.slice(0, 240),
+      }, status);
     }
 
     const reply = result?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("").trim();
