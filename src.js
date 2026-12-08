@@ -77,7 +77,7 @@ async function sendMessage(e){
   await db.from('saara_conversations').update({title,updated_at:new Date().toISOString()}).eq('id',conversationId);
   const c=conversations.find(x=>x.id===conversationId);if(c){c.title=title;c.updated_at=new Date().toISOString();}else conversations.unshift({id:conversationId,title,updated_at:new Date().toISOString()});
   $('#thinking')?.remove();stream.insertAdjacentHTML('beforeend',bubble(assistantMessage));stream.scrollTop=stream.scrollHeight;
-  if(voiceReplyMode){voiceReplyMode=false;say(answer,()=>{if(wakeActive)startWakeRecognition();});}
+  voiceReplyMode=false;say(answer,()=>{if(wakeActive)startWakeRecognition();});
  }catch(err){voiceReplyMode=false;$('#thinking')?.remove();let friendly=err?.message||'Please try again.';try{const ctx=err?.context;if(ctx&&typeof ctx.clone==='function'){const payload=await ctx.clone().json();friendly=payload?.error||payload?.message||friendly;}}catch{}const visible='Boss, abhi response nahi aa paaya: '+friendly; if($('#voice-greeting'))$('#voice-greeting').textContent=visible;if($('#voice-caption'))$('#voice-caption').textContent='Connection issue';stream.insertAdjacentHTML('beforeend','<div class="inline-error">'+esc(visible)+'</div>');}
  finally{busy=false;if($('#send'))$('#send').disabled=false;if(wakeActive&&!voiceReplyMode&&!voiceCapture&&!voiceSpeaking)setTimeout(()=>startWakeRecognition(),500);}
 }
