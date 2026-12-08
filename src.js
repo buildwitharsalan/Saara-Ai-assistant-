@@ -87,7 +87,30 @@ async function memoryView(){const w=$('#workspace');w.innerHTML='<div class="pag
 function settingsView(){const w=$('#workspace');w.innerHTML='<div class="page-heading"><div class="eyebrow">PREFERENCES</div><h1>Settings</h1><p class="muted">Manage how SAARA works on this device.</p></div><div class="settings-card"><div><b>Voice output</b><p class="muted">Choose a voice available in your browser or device.</p></div><select id="voice-select"><option value="">System default voice</option></select><button class="btn" id="test-voice">Test voice</button></div><div class="settings-card"><div><b>Language</b><p class="muted">Speech recognition language.</p></div><select id="speech-language"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English (India)</option></select></div><div class="settings-card"><div><b>Install SAARA</b><p class="muted">Use your browser menu → Install app / Add to Home Screen.</p></div><span class="model-tag">PWA</span></div><div class="settings-card"><div><b>Account</b><p class="muted">'+esc(user.email)+'</p></div><button class="btn" id="settings-logout">Sign out</button></div><p class="settings-foot">Wake phrase listening works only while this page is active and the browser permits microphone access. It is not an always-on background service.</p>';const voices=window.speechSynthesis?.getVoices?.()||[];voices.forEach((v,i)=>$('#voice-select').insertAdjacentHTML('beforeend','<option value="'+i+'">'+esc(v.name)+' · '+esc(v.lang)+'</option>'));$('#voice-select').onchange=e=>{currentVoice=voices[Number(e.target.value)]||null;};$('#test-voice').onclick=()=>say('Namaste Boss. Main SAARA hoon. Kaise madad kar sakti hoon?');$('#settings-logout').onclick=()=>$('#logout').click();}
 function updateWakeLabel(label){const el=$('#wake');if(el)el.textContent=label;const s=$('#voice-status');if(s)s.textContent=wakeActive?'LISTENING':(voiceCapture?'LISTENING':'STANDBY');const h=$('#voice-hint');if(h&&!voiceCapture)h.textContent=wakeActive?'Say Hey SAARA':'Tap to talk';}
 function say(text,onDone){
- if(voiceMuted||!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){onDone?.();return;}
+ if(voiceMuted){onDone?.();return;}
+ const native=window.SAARA_NATIVE_TTS;
+ if(native&&typeof native.speak==='function'){
+  const id='saara-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+  window.__saaraNativeTtsCallbacks=window.__saaraNativeTtsCallbacks||{};
+  window.__saaraNativeTtsCallbacks[id]=onDone;
+  window.__saaraNativeTtsDone=(finishedId,error)=>{
+   const callback=window.__saaraNativeTtsCallbacks?.[finishedId];
+   if(window.__saaraNativeTtsCallbacks)delete window.__saaraNativeTtsCallbacks[finishedId];
+   voiceSpeaking=false;
+   const h=$('#voice-hint');if(h)h.textContent=error?'Voice playback failed · check Android Text-to-Speech':'Tap to talk';
+   callback?.();
+  };
+  voiceSpeaking=true;
+  const h=$('#voice-hint');if(h)h.textContent='SAARA is speaking…';
+  const lang=/[\\u0900-\\u097F]/.test(String(text))?'hi-IN':'en-IN';
+  try{if(native.speak(String(text||''),id,lang)!==false)return;}catch{}
+  delete window.__saaraNativeTtsCallbacks[id];
+  voiceSpeaking=false;
+ }
+ if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){
+  const h=$('#voice-hint');if(h)h.textContent='Voice output is not supported on this browser';
+  onDone?.();return;
+ }
  const synth=window.speechSynthesis;synth.cancel();synth.resume();voiceSpeaking=true;
  const speakNow=()=>{
   const u=new SpeechSynthesisUtterance(String(text||''));const hindi=/[\\u0900-\\u097F]/.test(u.text);
@@ -99,7 +122,10 @@ function say(text,onDone){
   u.onerror=()=>{voiceSpeaking=false;const h=$('#voice-hint');if(h)h.textContent='Voice playback unavailable · check media volume';onDone?.();};
   synth.speak(u);
  };
- if(synth.getVoices().length)speakNow();else{let done=false;const once=()=>{if(done)return;done=true;synth.removeEventListener?.('voiceschanged',once);speakNow();};synth.addEventListener?.('voiceschanged',once);setTimeout(once,800);}
+ if(synth.getVoices().length)speakNow();else{
+  let done=false;const once=()=>{if(done)return;done=true;synth.removeEventListener?.('voiceschanged',once);speakNow();};
+  synth.addEventListener?.('voiceschanged',once);setTimeout(once,1200);
+ }
 }
 function speechApi(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 function captureVoiceCommand(fromWake=false){
