@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
       .limit(20);
     if (memoryError) console.error("SAARA memory lookup failed:", memoryError.message);
 
-    const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+    const model = "gemini-3.5-flash-lite";
     const key = Deno.env.get("GEMINI_API_KEY");
     if (!key) return json({ error: "AI provider is not configured. Add GEMINI_API_KEY to Supabase secrets." }, 503);
 
