@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
   if(!owner||user.email?.toLowerCase()!==owner) return json({error:"Not authorized"},403);
   const body=await req.json(); const message=String(body.message??"").trim();
   if(!message||message.length>4000) return json({error:"Message must be 1–4000 characters"},400);
-  const history=Array.isArray(body.history)?body.history.slice(-12).map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:String(m.content??"").slice(0,4000)}]})).filter((m:any)=>m.parts[0].text):[];
+  const history=Array.isArray(body.history)?body.history.slice(-13,-1).slice(-12).map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:String(m.content??"").slice(0,4000)}]})).filter((m:any)=>m.parts[0].text):[];
   const {data:memories}=await supabase.from("saara_memories").select("memory").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
   const model=Deno.env.get("GEMINI_MODEL")??"gemini-2.5-flash", key=Deno.env.get("GEMINI_API_KEY");
   if(!key) return json({error:"AI provider is not configured yet. Add GEMINI_API_KEY to Supabase secrets."},503);
