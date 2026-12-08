@@ -133,6 +133,9 @@ private class SaaraTtsBridge(private val activity: Activity, private val webView
                 }
             } else {
                 initFailed = true
+                val failedId = pending?.second
+                pending = null
+                if (failedId != null) notifyWeb(failedId, true)
             }
         }
     }
@@ -160,7 +163,8 @@ private class SaaraTtsBridge(private val activity: Activity, private val webView
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             engine.setLanguage(Locale.US)
         }
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val resultCode = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (resultCode == TextToSpeech.ERROR) notifyWeb(utteranceId, true)
     }
 
     private fun notifyWeb(id: String?, failed: Boolean) {
