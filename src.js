@@ -11,15 +11,16 @@ function shellError(title, message) {
   app.innerHTML = '<main class="center-screen"><section class="auth-card"><div class="brand-mark">S</div><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p></section></main>';
 }
 function login(error='') {
-  app.innerHTML = '<main class="center-screen"><section class="auth-card"><div class="brand-mark">S</div><div class="eyebrow">PERSONAL INTELLIGENCE</div><h1>Welcome back.</h1><p class="muted">Sign in to your private SAARA workspace.</p><form id="login-form"><label>Email address<input name="email" type="email" autocomplete="username" required value="'+esc(C.ownerEmail || '')+'"></label><label>Password<input name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="Enter your password"></label><button class="btn primary full" id="login-btn">Continue <span>→</span></button></form><div class="auth-error" id="auth-error">'+esc(error)+'</div><div class="auth-foot">Private workspace · Access restricted to the owner</div></section></main>';
+  app.innerHTML = '<main class="center-screen"><section class="auth-card"><div class="brand-mark">S</div><div class="eyebrow">PERSONAL INTELLIGENCE</div><h1>Welcome back.</h1><p class="muted">Open your private SAARA workspace with a secure email link.</p><form id="login-form"><label>Email address<input name="email" type="email" autocomplete="email" required value="'+esc(C.ownerEmail || '')+'"></label><button class="btn primary full" id="login-btn">Send secure sign-in link <span>→</span></button></form><div class="auth-error" id="auth-error">'+esc(error)+'</div><div class="auth-foot">Password-free sign-in · Only the configured owner email is allowed</div></section></main>';
   $('#login-form').onsubmit = async e => {
     e.preventDefault();
-    const form=e.currentTarget, button=$('#login-btn'), fd=new FormData(form);
-    button.disabled=true; button.textContent='Signing in…'; $('#auth-error').textContent='';
-    const email=cleanEmail(fd.get('email'));
-    const result=await db.auth.signInWithPassword({email,password:fd.get('password')});
-    if(result.error){button.disabled=false;button.innerHTML='Continue <span>→</span>';$('#auth-error').textContent=result.error.message;return;}
-    await checkOwner();
+    const button=$('#login-btn'), email=cleanEmail(new FormData(e.currentTarget).get('email'));
+    if(email!==cleanEmail(C.ownerEmail)){ $('#auth-error').textContent='This private workspace is restricted to its owner email.'; return; }
+    button.disabled=true; button.textContent='Sending secure link…'; $('#auth-error').textContent='';
+    const {error}=await db.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.href,shouldCreateUser:false}});
+    if(error){button.disabled=false;button.innerHTML='Send secure sign-in link <span>→</span>';$('#auth-error').textContent=error.message;return;}
+    $('#auth-error').textContent='Secure sign-in link sent. Open the email on this device to enter SAARA.';
+    button.disabled=false;button.innerHTML='Send link again <span>→</span>';
   };
 }
 async function checkOwner() {
