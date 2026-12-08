@@ -102,7 +102,7 @@ function say(text,onDone){
   };
   voiceSpeaking=true;
   const h=$('#voice-hint');if(h)h.textContent='SAARA is speaking…';
-  const lang=/[\\u0900-\\u097F]/.test(String(text))?'hi-IN':'en-IN';
+  const lang=/[\u0900-\u097F]/.test(String(text))?'hi-IN':'en-IN';
   try{if(native.speak(String(text||''),id,lang)!==false)return;}catch{}
   delete window.__saaraNativeTtsCallbacks[id];
   voiceSpeaking=false;
@@ -113,7 +113,7 @@ function say(text,onDone){
  }
  const synth=window.speechSynthesis;synth.cancel();synth.resume();voiceSpeaking=true;
  const speakNow=()=>{
-  const u=new SpeechSynthesisUtterance(String(text||''));const hindi=/[\\u0900-\\u097F]/.test(u.text);
+  const u=new SpeechSynthesisUtterance(String(text||''));const hindi=/[\u0900-\u097F]/.test(u.text);
   const voices=synth.getVoices();const lang=hindi?'hi-IN':'en-IN';
   const selected=currentVoice||voices.find(v=>v.lang?.toLowerCase()===lang.toLowerCase())||voices.find(v=>v.lang?.toLowerCase().startsWith(hindi?'hi':'en-IN'))||voices.find(v=>/female|heera|lekha|google hindi|samantha|zira/i.test(v.name));
   u.lang=selected?.lang||lang;if(selected)u.voice=selected;u.rate=.94;u.pitch=1.04;u.volume=1;
