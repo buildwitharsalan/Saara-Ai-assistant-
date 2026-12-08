@@ -88,6 +88,53 @@ function settingsView(){const w=$('#workspace');w.innerHTML='<div class="page-he
 function updateWakeLabel(label){const el=$('#wake');if(el)el.textContent=label;const s=$('#voice-status');if(s)s.textContent=wakeActive?'LISTENING':(voiceCapture?'LISTENING':'STANDBY');const h=$('#voice-hint');if(h&&!voiceCapture)h.textContent=wakeActive?'Say Hey SAARA':'Tap to talk';}
 function say(text,onDone){
  if(voiceMuted){onDone?.();return;}
+ const spoken=String(text||'').trim();
+ if(!spoken){onDone?.();return;}
+ const browserSpeak=()=>{
+  if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){
+   const h=$('#voice-hint');if(h)h.textContent='Voice output is not supported on this browser';
+   onDone?.();return;
+  }
+  const synth=window.speechSynthesis;
+  try{synth.cancel();synth.resume();}catch{}
+  voiceSpeaking=true;
+  const speakNow=()=>{
+   const u=new SpeechSynthesisUtterance(spoken);
+   const hindi=/[\\u0900-\\u097F]/.test(spoken),urdu=/[\\u0600-\\u06FF]/.test(spoken);
+   const lang=urdu?'ur-PK':hindi?'hi-IN':'en-IN';
+   const voices=synth.getVoices()||[];
+   const score=v=>{
+    const n=(v.name||'').toLowerCase(),l=(v.lang||'').toLowerCase();
+    let s=0;
+    if(l===lang.toLowerCase())s+=100;
+    else if(l.startsWith(lang.slice(0,2).toLowerCase()))s+=65;
+    else if(l==='en-in')s+=35;
+    if(/female|woman|heera|neerja|swara|lekha|zira|samantha|google.*hindi/i.test(n))s+=30;
+    if(/natural|online|neural/i.test(n))s+=20;
+    return s;
+   };
+   const selected=currentVoice||voices.sort((a,b)=>score(b)-score(a))[0];
+   u.lang=selected?.lang||lang;if(selected)u.voice=selected;
+   u.rate=.94;u.pitch=1.05;u.volume=1;
+   let finished=false;
+   const finish=(failed)=>{
+    if(finished)return;finished=true;voiceSpeaking=false;
+    const h=$('#voice-hint');if(h)h.textContent=failed?'Voice playback unavailable · check device voice settings':(wakeActive?'Say Hey SAARA':'Tap to talk');
+    if(failed)console.warn('SAARA browser TTS failed');
+    onDone?.();
+   };
+   u.onstart=()=>{const h=$('#voice-hint');if(h)h.textContent='SAARA is speaking…';};
+   u.onend=()=>finish(false);u.onerror=()=>finish(true);
+   try{synth.speak(u);}catch(e){console.warn('Browser TTS error',e);finish(true);}
+  };
+  if(synth.getVoices().length)speakNow();
+  else{
+   let done=false;
+   const once=()=>{if(done)return;done=true;synth.removeEventListener?.('voiceschanged',once);speakNow();};
+   synth.addEventListener?.('voiceschanged',once);
+   setTimeout(once,900);
+  }
+ };
  const native=window.SAARA_NATIVE_TTS;
  if(native&&typeof native.speak==='function'){
   const id='saara-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
@@ -96,36 +143,18 @@ function say(text,onDone){
   window.__saaraNativeTtsDone=(finishedId,error)=>{
    const callback=window.__saaraNativeTtsCallbacks?.[finishedId];
    if(window.__saaraNativeTtsCallbacks)delete window.__saaraNativeTtsCallbacks[finishedId];
+   if(error){voiceSpeaking=false;browserSpeak();return;}
    voiceSpeaking=false;
-   const h=$('#voice-hint');if(h)h.textContent=error?'Voice playback failed · check Android Text-to-Speech':'Tap to talk';
+   const h=$('#voice-hint');if(h)h.textContent=wakeActive?'Say Hey SAARA':'Tap to talk';
    callback?.();
   };
   voiceSpeaking=true;
   const h=$('#voice-hint');if(h)h.textContent='SAARA is speaking…';
-  const lang=/[\u0900-\u097F]/.test(String(text))?'hi-IN':'en-IN';
-  try{if(native.speak(String(text||''),id,lang)!==false)return;}catch{}
-  delete window.__saaraNativeTtsCallbacks[id];
-  voiceSpeaking=false;
+  const lang=/[\\u0900-\\u097F]/.test(spoken)?'hi-IN':/[\\u0600-\\u06FF]/.test(spoken)?'ur-PK':'en-IN';
+  try{if(native.speak(spoken,id,lang)!==false)return;}catch(e){console.warn('Native TTS unavailable; using browser voice',e);}
+  delete window.__saaraNativeTtsCallbacks[id];voiceSpeaking=false;
  }
- if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){
-  const h=$('#voice-hint');if(h)h.textContent='Voice output is not supported on this browser';
-  onDone?.();return;
- }
- const synth=window.speechSynthesis;synth.cancel();synth.resume();voiceSpeaking=true;
- const speakNow=()=>{
-  const u=new SpeechSynthesisUtterance(String(text||''));const hindi=/[\u0900-\u097F]/.test(u.text);
-  const voices=synth.getVoices();const lang=hindi?'hi-IN':'en-IN';
-  const selected=currentVoice||voices.find(v=>v.lang?.toLowerCase()===lang.toLowerCase())||voices.find(v=>v.lang?.toLowerCase().startsWith(hindi?'hi':'en-IN'))||voices.find(v=>/female|heera|lekha|google hindi|samantha|zira/i.test(v.name));
-  u.lang=selected?.lang||lang;if(selected)u.voice=selected;u.rate=.94;u.pitch=1.04;u.volume=1;
-  u.onstart=()=>{const h=$('#voice-hint');if(h)h.textContent='SAARA is speaking…';};
-  u.onend=()=>{voiceSpeaking=false;const h=$('#voice-hint');if(h)h.textContent=wakeActive?'Say Hey SAARA':'Tap to talk';onDone?.();};
-  u.onerror=()=>{voiceSpeaking=false;const h=$('#voice-hint');if(h)h.textContent='Voice playback unavailable · check media volume';onDone?.();};
-  synth.speak(u);
- };
- if(synth.getVoices().length)speakNow();else{
-  let done=false;const once=()=>{if(done)return;done=true;synth.removeEventListener?.('voiceschanged',once);speakNow();};
-  synth.addEventListener?.('voiceschanged',once);setTimeout(once,1200);
- }
+ browserSpeak();
 }
 function speechApi(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 function captureVoiceCommand(fromWake=false){
