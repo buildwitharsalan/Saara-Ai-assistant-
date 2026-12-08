@@ -17,6 +17,10 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
+import android.webkit.JavascriptInterface
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 
 class MainActivity : Activity() {
     private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/"
@@ -71,6 +75,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            addJavascriptInterface(SaaraTtsBridge(this@MainActivity, this), "SAARA_NATIVE_TTS")
             loadUrl(webUrl)
         }
         root.addView(bar)
@@ -101,5 +106,66 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
         if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+}
+
+
+private class SaaraTtsBridge(private val activity: Activity, private val webView: WebView) {
+    private var tts: TextToSpeech? = null
+    @Volatile private var ready = false
+    @Volatile private var pending: Triple<String, String, String>? = null
+
+    init {
+        tts = TextToSpeech(activity) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                ready = true
+                tts?.setSpeechRate(0.94f)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) { notifyWeb(utteranceId, false) }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { notifyWeb(utteranceId, true) }
+                })
+                pending?.let {
+                    pending = null
+                    speakNow(it.first, it.second, it.third)
+                }
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun speak(text: String, utteranceId: String, language: String): Boolean {
+        val safeId = utteranceId.replace(Regex("[^A-Za-z0-9_-]"), "")
+        activity.runOnUiThread {
+            if (!ready) pending = Triple(text, safeId, language)
+            else speakNow(text, safeId, language)
+        }
+        return true
+    }
+
+    @JavascriptInterface
+    fun stop() {
+        activity.runOnUiThread { tts?.stop() }
+    }
+
+    private fun speakNow(text: String, utteranceId: String, language: String) {
+        val engine = tts ?: return
+        val locale = Locale.forLanguageTag(language)
+        val result = engine.setLanguage(locale)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.setLanguage(Locale.US)
+        }
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+    }
+
+    private fun notifyWeb(id: String?, failed: Boolean) {
+        val safeId = id?.replace(Regex("[^A-Za-z0-9_-]"), "") ?: return
+        activity.runOnUiThread {
+            webView.evaluateJavascript(
+                "window.__saaraNativeTtsDone && window.__saaraNativeTtsDone('$safeId', $failed);",
+                null
+            )
+        }
     }
 }
