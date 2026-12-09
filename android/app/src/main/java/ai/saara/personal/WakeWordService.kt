@@ -44,13 +44,16 @@ class WakeWordService : Service(), RecognitionListener {
         return builder.setContentTitle("SAARA is listening")
             .setContentText("Say Hey SAARA, SAARA listen, or Hello SAARA")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setOngoing(true).build()
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", Intent(this, WakeWordStopReceiver::class.java))
+            .build()
     }
     private fun startListening() {
         if (!running) return
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
@@ -64,7 +67,7 @@ class WakeWordService : Service(), RecognitionListener {
     private fun inspect(results: Bundle?) {
         val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
         val heard = phrases.joinToString(" ").lowercase(Locale.ROOT)
-        if (listOf("hey saara", "hey sara", "saara listen", "sara listen", "hello saara", "hello sara").any { heard.contains(it) }) {
+        if (listOf("hey saara", "hey sara", "hey shara", "hey shree", "saara listen", "sara listen", "hello saara", "hello sara", "hello shara").any { heard.contains(it) }) {
             val launch = Intent(this, MainActivity::class.java).setAction("ai.saara.personal.WAKE_ACTIVATED").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             stopSelf()
             startActivity(launch)
