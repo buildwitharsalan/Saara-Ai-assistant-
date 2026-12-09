@@ -90,7 +90,7 @@ class WakeWordService : Service(), RecognitionListener {
     override fun onBeginningOfSpeech() {}
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
-    override fun onEndOfSpeech() { scheduleRestart() }
+    override fun onEndOfSpeech() { /* Wait for onResults/onError before restarting. */ }
     override fun onError(error: Int) { scheduleRestart() }
     override fun onResults(results: Bundle?) { inspect(results); scheduleRestart() }
     override fun onPartialResults(partialResults: Bundle?) { inspect(partialResults) }
