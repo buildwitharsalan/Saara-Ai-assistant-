@@ -47,13 +47,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingWakeActivation = intent?.action == "ai.saara.personal.WAKE_ACTIVATED"
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestMic)
+        if (intent?.action == "ai.saara.personal.WAKE_ACTIVATED" &&
+            !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) {
+            showApp()
+        } else {
+            showPinGate()
         }
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
-        }
-        showPinGate()
     }
 
     private fun showPinGate() {
@@ -101,6 +100,7 @@ class MainActivity : Activity() {
                     }
                     dialog.dismiss()
                     showApp()
+                    startWakeAfterPermission()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Secure PIN storage failed: " + (e.message ?: "unknown error"), Toast.LENGTH_LONG).show()
                 }
@@ -178,25 +178,43 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    private fun toggleWake() {
+    private fun startWakeAfterPermission() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestMic)
             return
         }
-        val intent = Intent(this, WakeWordService::class.java)
+        startWakeService()
+    }
+
+    private fun startWakeService() {
+        if (WakeWordService.running) return
+        val serviceIntent = Intent(this, WakeWordService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+            if (::status.isInitialized) status.text = "SAARA • Listening for Hey SAARA"
+        } catch (e: Exception) {
+            if (::status.isInitialized) status.text = "SAARA • Wake service could not start"
+            Toast.makeText(this, "Wake word could not start: " + (e.message ?: "permission required"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun toggleWake() {
+        val serviceIntent = Intent(this, WakeWordService::class.java)
         if (WakeWordService.running) {
-            stopService(intent)
+            stopService(serviceIntent)
             status.text = "SAARA • Wake listening off"
         } else {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-            status.text = "SAARA • Listening for Hey SAARA"
+            startWakeAfterPermission()
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == requestMic && ::nativeSpeechBridge.isInitialized) {
-            nativeSpeechBridge.onPermissionResult(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        if (requestCode == requestMic) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (::nativeSpeechBridge.isInitialized) nativeSpeechBridge.onPermissionResult(granted)
+            if (granted) startWakeService()
+            else Toast.makeText(this, "SAARA wake word needs microphone permission.", Toast.LENGTH_LONG).show()
         }
     }
 
