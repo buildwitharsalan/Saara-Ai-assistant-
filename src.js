@@ -4,7 +4,7 @@ const C = window.SAARA_CONFIG || {};
 const app = document.querySelector('#app');
 const $ = (s, root=document) => root.querySelector(s);
 const esc = (s='') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let db, user, conversationId=null, messages=[], conversations=[], activeTab='chat', busy=false, wakeRecognition=null, wakeActive=false, currentVoice=null, voiceReplyMode=false, voiceCapture=null, voiceSpeaking=false, voiceMuted=false;
+let db, user, conversationId=null, messages=[], conversations=[], activeTab='chat', busy=false, wakeRecognition=null, wakeActive=false, nativeWakeMode=false, currentVoice=null, voiceReplyMode=false, voiceCapture=null, voiceSpeaking=false, voiceMuted=false;
 
 function shellError(title, message) {
   app.innerHTML = '<main class="center-screen"><section class="auth-card"><div class="brand-mark">S</div><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p></section></main>';
@@ -59,9 +59,9 @@ async function sendMessage(e){
   await db.from('saara_conversations').update({title,updated_at:new Date().toISOString()}).eq('id',conversationId);
   const c=conversations.find(x=>x.id===conversationId);if(c){c.title=title;c.updated_at=new Date().toISOString();}else conversations.unshift({id:conversationId,title,updated_at:new Date().toISOString()});
   $('#thinking')?.remove();stream.insertAdjacentHTML('beforeend',bubble(assistantMessage));stream.scrollTop=stream.scrollHeight;
-  voiceReplyMode=false;say(answer,()=>{if(wakeActive)startWakeRecognition();});
+  voiceReplyMode=false;say(answer,()=>{resumeWakeListening();});
  }catch(err){voiceReplyMode=false;$('#thinking')?.remove();let friendly=err?.message||'Please try again.';try{const ctx=err?.context;if(ctx&&typeof ctx.clone==='function'){const payload=await ctx.clone().json();friendly=payload?.error||payload?.message||friendly;}}catch{}const visible='Boss, abhi response nahi aa paaya: '+friendly; if($('#voice-greeting'))$('#voice-greeting').textContent=visible;if($('#voice-caption'))$('#voice-caption').textContent='Connection issue';stream.insertAdjacentHTML('beforeend','<div class="inline-error">'+esc(visible)+'</div>');}
- finally{busy=false;if($('#send'))$('#send').disabled=false;if(wakeActive&&!voiceReplyMode&&!voiceCapture&&!voiceSpeaking)setTimeout(()=>startWakeRecognition(),500);}
+ finally{busy=false;if($('#send'))$('#send').disabled=false;if(wakeActive&&!voiceReplyMode&&!voiceCapture&&!voiceSpeaking)setTimeout(()=>resumeWakeListening(),500);}
 }
 function historyView(){const w=$('#workspace');w.innerHTML='<div class="page-heading"><div class="eyebrow">YOUR WORKSPACE</div><h1>Conversations</h1><p class="muted">Pick up where you left off.</p></div><div class="list-panel" id="history-list">'+(conversations.length?conversations.map(c=>'<button class="history-item" data-open="'+c.id+'"><span class="history-icon">◷</span><span class="history-copy"><b>'+esc(c.title||'New conversation')+'</b><small>'+new Date(c.updated_at).toLocaleString()+'</small></span><span>→</span></button>').join(''):'<div class="empty-state">No conversations yet. Start a new chat.</div>')+'</div>';document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openConversation(b.dataset.open));}
 async function tasksView(){const w=$('#workspace');w.innerHTML='<div class="page-heading"><div class="eyebrow">STAY ON TRACK</div><h1>Tasks & plans</h1><p class="muted">A simple space to capture what matters.</p></div><form id="task-form" class="inline-form"><input id="task-title" maxlength="300" placeholder="Add a task…" required><button class="btn primary">Add task</button></form><div class="list-panel" id="task-list"><div class="empty-state">Loading your tasks…</div></div>';$('#task-form').onsubmit=async e=>{e.preventDefault();const title=$('#task-title').value.trim();if(!title)return;const r=await db.from('saara_tasks').insert({user_id:user.id,title});if(r.error){alert(r.error.message);return;}tasksView();};const r=await db.from('saara_tasks').select('*').order('created_at',{ascending:false}).limit(100);if(r.error){$('#task-list').textContent=r.error.message;return;}$('#task-list').innerHTML=r.data.length?r.data.map(t=>'<div class="task-row '+(t.done?'done':'')+'"><input type="checkbox" data-task="'+t.id+'" '+(t.done?'checked':'')+'><span>'+esc(t.title)+'</span><button class="icon-btn" data-delete-task="'+t.id+'" title="Delete">×</button></div>').join(''):'<div class="empty-state">Nothing on your list yet. Add your first task above.</div>';document.querySelectorAll('[data-task]').forEach(c=>c.onchange=async()=>{const r=await db.from('saara_tasks').update({done:c.checked}).eq('id',c.dataset.task);if(r.error)alert(r.error.message);tasksView();});document.querySelectorAll('[data-delete-task]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this task?'))return;const r=await db.from('saara_tasks').delete().eq('id',b.dataset.deleteTask);if(r.error)alert(r.error.message);tasksView();});}
@@ -163,7 +163,8 @@ function captureVoiceCommand(fromWake=false){
  r.onend=()=>{voiceCapture=null;$('#voice-orb')?.classList.remove('listening');if(!captured){if(fromWake&&wakeActive)startWakeRecognition();else updateWakeLabel(wakeActive?'Hey SAARA: On':'Hey SAARA: Off');}};
  try{r.start();}catch{voiceCapture=null;updateWakeLabel('Microphone unavailable');}
 }
-function stopWake(){wakeActive=false;try{wakeRecognition?.stop();}catch{}try{voiceCapture?.stop();}catch{}wakeRecognition=null;voiceCapture=null;voiceReplyMode=false;updateWakeLabel('Hey SAARA: Off');}
+function resumeWakeListening(){if(!wakeActive)return;if(nativeWakeMode&&window.SAARA_NATIVE_WAKE){try{window.SAARA_NATIVE_WAKE.enable();}catch(e){console.warn('Native wake service restart failed',e);updateWakeLabel('Wake service unavailable');}return;}startWakeRecognition();}
+function stopWake(){wakeActive=false;try{wakeRecognition?.stop();}catch{}try{voiceCapture?.stop();}catch{}wakeRecognition=null;voiceCapture=null;voiceReplyMode=false;if(nativeWakeMode&&window.SAARA_NATIVE_WAKE){try{window.SAARA_NATIVE_WAKE.disable();}catch{}}updateWakeLabel('Hey SAARA: Off');}
 function startWakeRecognition(){
  const SR=speechApi();if(!wakeActive||busy||voiceCapture)return;
  if(!SR){stopWake();alert('Wake phrase is not supported in this browser. Try Chrome on Android or desktop.');return;}
@@ -173,8 +174,9 @@ function startWakeRecognition(){
  r.onend=()=>{if(wakeRecognition===r)wakeRecognition=null;if(wakeActive&&!busy&&!voiceCapture&&!voiceSpeaking)setTimeout(()=>{if(wakeActive&&!busy&&!voiceCapture&&!voiceSpeaking)startWakeRecognition();},500);};
  try{r.start();updateWakeLabel('Hey SAARA: On · listening');}catch{setTimeout(()=>{if(wakeActive&&!busy&&!voiceCapture)startWakeRecognition();},900);}
 }
-function toggleWake(){if(wakeActive){stopWake();return;}if(!speechApi()){alert('Wake phrase requires a browser with Speech Recognition support. Use Chrome and allow microphone access.');return;}wakeActive=true;updateWakeLabel('Starting microphone…');startWakeRecognition();}
-window.saaraNativeWakeActivated=()=>{if($('#voice-hint'))$('#voice-hint').textContent='Wake phrase detected';captureVoiceCommand(true);};
+function toggleWake(){if(nativeWakeMode||window.SAARA_NATIVE_WAKE){nativeWakeMode=true;if(wakeActive){stopWake();return;}wakeActive=true;updateWakeLabel('Starting Android wake service…');try{window.SAARA_NATIVE_WAKE.enable();}catch(e){wakeActive=false;updateWakeLabel('Wake service unavailable');}return;}if(wakeActive){stopWake();return;}if(!speechApi()){alert('Wake phrase requires a browser with Speech Recognition support. Use Chrome and allow microphone access.');return;}wakeActive=true;updateWakeLabel('Starting microphone…');startWakeRecognition();}
+window.saaraNativeWakeState=(enabled)=>{nativeWakeMode=true;wakeActive=!!enabled;updateWakeLabel(enabled?'Hey SAARA: On · Android listening':'Hey SAARA: Off');};
+window.saaraNativeWakeActivated=()=>{nativeWakeMode=true;wakeActive=true;updateWakeLabel('Wake phrase detected');if($('#voice-hint'))$('#voice-hint').textContent='Wake phrase detected';captureVoiceCommand(true);};
 function listen(){captureVoiceCommand(false);}
 async function boot(){
  if(!C.supabaseUrl?.startsWith('https://')||!C.supabaseAnonKey){shellError('Setup required','Supabase URL and publishable key must be configured in config.js.');return;}
