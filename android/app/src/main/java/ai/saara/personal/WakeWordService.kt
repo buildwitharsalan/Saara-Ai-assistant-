@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.app.PendingIntent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,6 +20,7 @@ class WakeWordService : Service(), RecognitionListener {
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var restarting = false
+    private var retryDelayMs = 1000L
     companion object { @Volatile var running = false; private const val CHANNEL = "saara_wake" }
 
     override fun onCreate() {
@@ -41,9 +43,15 @@ class WakeWordService : Service(), RecognitionListener {
     }
     private fun notification(): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        val openApp = PendingIntent.getActivity(
+            this, 71,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder.setContentTitle("SAARA is listening")
-            .setContentText("Say Hey SAARA, SAARA listen, or Hello SAARA")
+            .setContentText("Say Hey SAARA, SAARA listen, or Hello SAARA • Tap to open")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(openApp)
             .setOngoing(true)
             .build()
     }
@@ -61,18 +69,24 @@ class WakeWordService : Service(), RecognitionListener {
     private fun scheduleRestart() {
         if (restarting || !running) return
         restarting = true
-        handler.postDelayed({ restarting = false; startListening() }, 900)
+        val delay = retryDelayMs
+        retryDelayMs = (retryDelayMs * 2).coerceAtMost(15000L)
+        handler.postDelayed({
+            restarting = false
+            if (running) startListening()
+        }, delay)
     }
     private fun inspect(results: Bundle?) {
         val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
         val heard = phrases.joinToString(" ").lowercase(Locale.ROOT)
         if (listOf("hey saara", "hey sara", "hey shara", "hey shree", "saara listen", "sara listen", "hello saara", "hello sara", "hello shara").any { heard.contains(it) }) {
+            running = false
             val launch = Intent(this, MainActivity::class.java).setAction("ai.saara.personal.WAKE_ACTIVATED").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             stopSelf()
             startActivity(launch)
         }
     }
-    override fun onReadyForSpeech(params: Bundle?) {}
+    override fun onReadyForSpeech(params: Bundle?) { retryDelayMs = 1000L }
     override fun onBeginningOfSpeech() {}
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
