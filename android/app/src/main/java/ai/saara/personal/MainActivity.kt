@@ -11,6 +11,16 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
+import android.text.InputType
+import android.app.AlertDialog
+import android.widget.Toast
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import java.util.Base64
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.graphics.Color
@@ -27,7 +37,7 @@ import java.util.Locale
 import org.json.JSONObject
 
 class MainActivity : Activity() {
-    private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/?build=20261209c"
+    private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/?build=20261210a"
     private lateinit var status: TextView
     private lateinit var web: WebView
     private val requestMic = 41
@@ -41,7 +51,73 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
         }
-        showApp()
+        showPinGate()
+    }
+
+    private fun showPinGate() {
+        val prefs = getSharedPreferences("saara_device_security", MODE_PRIVATE)
+        val pinExists = prefs.contains("pin_hmac")
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = if (pinExists) "Enter your 6-digit PIN" else "Create a 6-digit PIN"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        }
+        val confirm = if (pinExists) null else EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "Confirm your 6-digit PIN"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 12, 48, 4)
+            addView(input)
+            if (confirm != null) addView(confirm)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (pinExists) "Unlock SAARA" else "Secure SAARA")
+            .setMessage(if (pinExists) "Enter your personal PIN to open your assistant." else "Set a 6-digit PIN. It stays on this Android device.")
+            .setView(layout)
+            .setCancelable(false)
+            .setPositiveButton(if (pinExists) "Unlock" else "Set PIN", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = input.text.toString()
+                val confirmation = confirm?.text?.toString()
+                val error = when {
+                    !pin.matches(Regex("\\\\d{6}")) -> "PIN must contain exactly 6 digits."
+                    confirm != null && pin != confirmation -> "PINs do not match. Try again."
+                    else -> null
+                }
+                if (error != null) { Toast.makeText(this, error, Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                try {
+                    if (!pinExists) prefs.edit().putString("pin_hmac", pinDigest(pin)).apply()
+                    else if ((prefs.getString("pin_hmac", "") ?: "") != pinDigest(pin)) {
+                        Toast.makeText(this, "Incorrect PIN. Try again.", Toast.LENGTH_SHORT).show()
+                        input.text.clear()
+                        return@setOnClickListener
+                    }
+                    dialog.dismiss()
+                    showApp()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Secure PIN storage failed: " + (e.message ?: "unknown error"), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun pinDigest(pin: String): String {
+        val alias = "SAARA_DEVICE_PIN_HMAC"
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = if (keyStore.containsAlias(alias)) keyStore.getKey(alias, null) as java.security.Key else {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore")
+            generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY).setDigests(KeyProperties.DIGEST_SHA256).build())
+            generator.generateKey()
+        }
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(key)
+        return Base64.getEncoder().encodeToString(mac.doFinal(pin.toByteArray(Charsets.UTF_8)))
     }
 
     private fun showApp() {
