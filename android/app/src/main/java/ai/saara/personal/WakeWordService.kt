@@ -45,7 +45,6 @@ class WakeWordService : Service(), RecognitionListener {
             .setContentText("Say Hey SAARA, SAARA listen, or Hello SAARA")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop listening", Intent(this, WakeWordStopReceiver::class.java))
             .build()
     }
     private fun startListening() {
