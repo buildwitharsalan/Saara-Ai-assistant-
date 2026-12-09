@@ -186,14 +186,6 @@ async function boot(){
   session=guest.data.session;
  }
  await startWorkspace(session.user);
- db.auth.onAuthStateChange(async(event,sessionNow)=>{
-  if(event==='SIGNED_OUT'){
-   user=null;conversationId=null;messages=[];
-   const guest=await db.auth.signInAnonymously();
-   if(guest.error){shellError('Guest session unavailable','Enable Anonymous Sign-Ins in Supabase Authentication settings, then reload SAARA.');return;}
-   await startWorkspace(guest.data.user);
-  }
- });
  if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
  if(window.speechSynthesis)window.speechSynthesis.onvoiceschanged=()=>{if(currentVoice&& !window.speechSynthesis.getVoices().includes(currentVoice))currentVoice=null;};
 }
