@@ -85,7 +85,7 @@ class MainActivity : Activity() {
                 val pin = input.text.toString()
                 val confirmation = confirm?.text?.toString()
                 val error = when {
-                    !pin.matches(Regex("\\\\d{6}")) -> "PIN must contain exactly 6 digits."
+                    !pin.matches(Regex("\\d{6}")) -> "PIN must contain exactly 6 digits."
                     confirm != null && pin != confirmation -> "PINs do not match. Try again."
                     else -> null
                 }
