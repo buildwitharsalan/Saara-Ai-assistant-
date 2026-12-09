@@ -169,6 +169,7 @@ class MainActivity : Activity() {
                 }
             }
             addJavascriptInterface(SaaraTtsBridge(this@MainActivity, this), "SAARA_NATIVE_TTS")
+            addJavascriptInterface(NativeWakeBridge(this@MainActivity), "SAARA_NATIVE_WAKE")
             nativeSpeechBridge = NativeSpeechBridge(this@MainActivity, this)
             addJavascriptInterface(nativeSpeechBridge, "SAARA_NATIVE_SPEECH")
             loadUrl(webUrl)
@@ -190,12 +191,27 @@ class MainActivity : Activity() {
         startWakeService()
     }
 
+    fun enableWakeFromJs() { startWakeAfterPermission() }
+
+    fun disableWakeFromJs() { stopWakeService() }
+
+    private fun updateWakeStateInWeb(enabled: Boolean) {
+        if (::web.isInitialized) web.evaluateJavascript("window.saaraNativeWakeState && window.saaraNativeWakeState($enabled);", null)
+    }
+
+    private fun stopWakeService() {
+        stopService(Intent(this, WakeWordService::class.java))
+        if (::status.isInitialized) status.text = "SAARA • Wake listening off"
+        updateWakeStateInWeb(false)
+    }
+
     private fun startWakeService() {
-        if (WakeWordService.running) return
+        if (WakeWordService.running) { updateWakeStateInWeb(true); return }
         val serviceIntent = Intent(this, WakeWordService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
             if (::status.isInitialized) status.text = "SAARA • Listening for Hey SAARA"
+            updateWakeStateInWeb(true)
         } catch (e: Exception) {
             if (::status.isInitialized) status.text = "SAARA • Wake service could not start"
             Toast.makeText(this, "Wake word could not start: " + (e.message ?: "permission required"), Toast.LENGTH_LONG).show()
@@ -205,8 +221,7 @@ class MainActivity : Activity() {
     private fun toggleWake() {
         val serviceIntent = Intent(this, WakeWordService::class.java)
         if (WakeWordService.running) {
-            stopService(serviceIntent)
-            status.text = "SAARA • Wake listening off"
+            stopWakeService()
         } else {
             startWakeAfterPermission()
         }
@@ -245,6 +260,12 @@ class MainActivity : Activity() {
     }
 }
 
+
+private class NativeWakeBridge(private val activity: MainActivity) {
+    @JavascriptInterface fun enable() { activity.runOnUiThread { activity.enableWakeFromJs() } }
+    @JavascriptInterface fun disable() { activity.runOnUiThread { activity.disableWakeFromJs() } }
+    @JavascriptInterface fun isEnabled(): Boolean = WakeWordService.running
+}
 
 private class SaaraTtsBridge(private val activity: Activity, private val webView: WebView) {
     private var tts: TextToSpeech? = null
