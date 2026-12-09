@@ -31,14 +31,17 @@ Deno.serve(async (req: Request) => {
     });
     const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(token);
     const claims = claimsData?.claims;
-    if (claimsError || !claims?.sub || !claims?.email) {
-      console.error("SAARA token verification failed:", claimsError?.message ?? "Missing required claims");
-      return json({ error: "Your session could not be verified. Please sign out and sign in again." }, 401);
+    if (claimsError || !claims?.sub) {
+      console.error("SAARA token verification failed:", claimsError?.message ?? "Missing subject claim");
+      return json({ error: "Your device session could not be verified. Please reopen SAARA." }, 401);
     }
 
-    const owner = Deno.env.get("SAARA_OWNER_EMAIL")?.trim().toLowerCase();
-    if (!owner || String(claims.email).trim().toLowerCase() !== owner) {
-      return json({ error: "This account is not authorized for SAARA." }, 403);
+    // Personal-device allowlist: only the existing anonymous account on the owner's
+    // Android device can use the AI endpoint. Never accept arbitrary public guests.
+    const ownerDeviceUserId = "005528e5-6929-4564-954a-f2143c35f482";
+    if (String(claims.sub) !== ownerDeviceUserId) {
+      console.warn("Blocked non-owner SAARA device:", String(claims.sub));
+      return json({ error: "This device is not authorized to use your personal SAARA assistant." }, 403);
     }
 
     const body = await req.json();
