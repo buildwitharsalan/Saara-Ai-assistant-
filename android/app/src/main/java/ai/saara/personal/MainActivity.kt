@@ -37,7 +37,7 @@ import java.util.Locale
 import org.json.JSONObject
 
 class MainActivity : Activity() {
-    private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/?build=20261210a"
+    private val webUrl = "https://buildwitharsalan.github.io/Saara-Ai-assistant-/?build=20261210b"
     private lateinit var status: TextView
     private lateinit var web: WebView
     private val requestMic = 41
@@ -183,6 +183,10 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestMic)
             return
         }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
+            return
+        }
         startWakeService()
     }
 
@@ -213,8 +217,12 @@ class MainActivity : Activity() {
         if (requestCode == requestMic) {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             if (::nativeSpeechBridge.isInitialized) nativeSpeechBridge.onPermissionResult(granted)
-            if (granted) startWakeService()
+            if (granted) startWakeAfterPermission()
             else Toast.makeText(this, "SAARA wake word needs microphone permission.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 42) {
+            // A denied notification permission does not prevent Android from running the
+            // foreground service, but Android may show its notification only in Task Manager.
+            startWakeService()
         }
     }
 
