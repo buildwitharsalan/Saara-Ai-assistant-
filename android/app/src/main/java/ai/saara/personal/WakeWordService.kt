@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -21,6 +22,7 @@ class WakeWordService : Service(), RecognitionListener {
     private val handler = Handler(Looper.getMainLooper())
     private var restarting = false
     private var retryDelayMs = 1000L
+    private var cpuWakeLock: PowerManager.WakeLock? = null
     companion object { @Volatile var running = false; private const val CHANNEL = "saara_wake" }
 
     override fun onCreate() {
@@ -28,6 +30,12 @@ class WakeWordService : Service(), RecognitionListener {
         running = true
         createChannel()
         startForeground(7, notification())
+        // Keep the CPU awake while the foreground microphone service is actively listening.
+        val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+        cpuWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SAARA:WakeWord").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { stopSelf(); return }
         recognizer = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
             SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
@@ -100,6 +108,8 @@ class WakeWordService : Service(), RecognitionListener {
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
+        cpuWakeLock?.let { lock -> if (lock.isHeld) lock.release() }
+        cpuWakeLock = null
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
