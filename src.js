@@ -82,7 +82,7 @@ function say(text,onDone){
   voiceSpeaking=true;
   const speakNow=()=>{
    const u=new SpeechSynthesisUtterance(spoken);
-   const hindi=/[\\u0900-\\u097F]/.test(spoken),urdu=/[\\u0600-\\u06FF]/.test(spoken);
+   const hindi=/[\u0900-\u097F]/.test(spoken),urdu=/[\u0600-\u06FF]/.test(spoken);
    const lang=urdu?'ur-PK':hindi?'hi-IN':'en-IN';
    const voices=synth.getVoices()||[];
    const score=v=>{
@@ -132,7 +132,7 @@ function say(text,onDone){
   };
   voiceSpeaking=true;
   const h=$('#voice-hint');if(h)h.textContent='SAARA is speaking…';
-  const lang=/[\\u0900-\\u097F]/.test(spoken)?'hi-IN':/[\\u0600-\\u06FF]/.test(spoken)?'ur-PK':'en-IN';
+  const lang=/[\u0900-\u097F]/.test(spoken)?'hi-IN':/[\u0600-\u06FF]/.test(spoken)?'ur-PK':'en-IN';
   try{if(native.speak(spoken,id,lang)!==false)return;}catch(e){console.warn('Native TTS unavailable; using browser voice',e);}
   delete window.__saaraNativeTtsCallbacks[id];voiceSpeaking=false;
  }
@@ -168,12 +168,13 @@ function startWakeRecognition(){
  const SR=speechApi();if(!wakeActive||busy||voiceCapture)return;
  if(!SR){stopWake();alert('Wake phrase is not supported in this browser. Try Chrome on Android or desktop.');return;}
  const r=new SR();wakeRecognition=r;r.lang='en-IN';r.continuous=true;r.interimResults=true;
- r.onresult=e=>{let heard='';for(let i=e.resultIndex;i<e.results.length;i++)heard+=e.results[i][0].transcript+' ';const match=heard.toLowerCase().match(/hey\\s*sa+ra|hey\\s*sara|hey\\s*sera|sa+ra\\s*listen|sara\\s*listen|hello\\s*sa+ra|hello\\s*sara|हे\\s*सारा|ए\\s*सारा/i);if(match){try{r.stop();}catch{}wakeRecognition=null;updateWakeLabel('I am listening…');captureVoiceCommand(true);}};
+ r.onresult=e=>{let heard='';for(let i=e.resultIndex;i<e.results.length;i++)heard+=e.results[i][0].transcript+' ';const match=heard.toLowerCase().match(/hey\s*sa+ra|hey\s*sara|hey\s*sera|sa+ra\s*listen|sara\s*listen|hello\s*sa+ra|hello\s*sara|हे\s*सारा|ए\s*सारा/i);if(match){try{r.stop();}catch{}wakeRecognition=null;updateWakeLabel('I am listening…');captureVoiceCommand(true);}};
  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){stopWake();alert('Microphone permission blocked. Allow microphone access for this site in Chrome settings.');}};
  r.onend=()=>{if(wakeRecognition===r)wakeRecognition=null;if(wakeActive&&!busy&&!voiceCapture&&!voiceSpeaking)setTimeout(()=>{if(wakeActive&&!busy&&!voiceCapture&&!voiceSpeaking)startWakeRecognition();},500);};
  try{r.start();updateWakeLabel('Hey SAARA: On · listening');}catch{setTimeout(()=>{if(wakeActive&&!busy&&!voiceCapture)startWakeRecognition();},900);}
 }
 function toggleWake(){if(wakeActive){stopWake();return;}if(!speechApi()){alert('Wake phrase requires a browser with Speech Recognition support. Use Chrome and allow microphone access.');return;}wakeActive=true;updateWakeLabel('Starting microphone…');startWakeRecognition();}
+window.saaraNativeWakeActivated=()=>{if($('#voice-hint'))$('#voice-hint').textContent='Wake phrase detected';captureVoiceCommand(true);};
 function listen(){captureVoiceCommand(false);}
 async function boot(){
  if(!C.supabaseUrl?.startsWith('https://')||!C.supabaseAnonKey){shellError('Setup required','Supabase URL and publishable key must be configured in config.js.');return;}
