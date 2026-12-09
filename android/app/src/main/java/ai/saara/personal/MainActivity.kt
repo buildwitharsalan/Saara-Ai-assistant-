@@ -41,10 +41,12 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var web: WebView
     private val requestMic = 41
+    @Volatile private var pendingWakeActivation = false
     private lateinit var nativeSpeechBridge: NativeSpeechBridge
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingWakeActivation = intent?.action == "ai.saara.personal.WAKE_ACTIVATED"
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestMic)
         }
@@ -148,7 +150,15 @@ class MainActivity : Activity() {
             settings.mediaPlaybackRequiresUserGesture = false
             settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             clearCache(true)
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (pendingWakeActivation) {
+                        pendingWakeActivation = false
+                        view?.evaluateJavascript("window.saaraNativeWakeActivated && window.saaraNativeWakeActivated();", null)
+                    }
+                }
+            }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread {
@@ -192,6 +202,14 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.action == "ai.saara.personal.WAKE_ACTIVATED") {
+            pendingWakeActivation = true
+            if (::web.isInitialized) {
+                web.evaluateJavascript("window.saaraNativeWakeActivated && window.saaraNativeWakeActivated();", null)
+                pendingWakeActivation = false
+            }
+        }
         intent?.data?.let { web.loadUrl(webUrl) }
     }
 
