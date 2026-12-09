@@ -65,7 +65,8 @@ class WakeWordService : Service(), RecognitionListener {
         val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
         val heard = phrases.joinToString(" ").lowercase(Locale.ROOT)
         if (listOf("hey saara", "hey sara", "saara listen", "sara listen", "hello saara", "hello sara").any { heard.contains(it) }) {
-            val launch = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val launch = Intent(this, MainActivity::class.java).setAction("ai.saara.personal.WAKE_ACTIVATED").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            stopSelf()
             startActivity(launch)
         }
     }
